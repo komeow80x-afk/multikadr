@@ -1,0 +1,6 @@
+{
+  "appId": "com.example.multikadr",
+  "appName": "Мультикадр",
+  "webDir": "www",
+  "server": { "androidScheme": "http", "cleartext": true }
+}
