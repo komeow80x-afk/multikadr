@@ -1,7 +1,5 @@
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
+name: Build APK
+on: workflow_dispatch
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,5 +17,7 @@ jobs:
       - run: npx cap add android
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
-      - uses
-
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multikadr-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
