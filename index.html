@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Мультикадр — совместная анимация</title>
+<style>
+:root{--bg:#f6f4ef;--fg:#1d1d1b;--card:#fff;--ac:#e5484d;--mut:#8a867c;--ln:#dcd8cd;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17171a;--fg:#f0eee8;--card:#232327;--mut:#9a978e;--ln:#37373d}}
+:root[data-theme="dark"]{--bg:#17171a;--fg:#f0eee8;--card:#232327;--mut:#9a978e;--ln:#37373d}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:10px;display:flex;flex-direction:column;gap:10px;max-width:1000px;margin-inline:auto}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+h1{font-size:18px;margin:0;flex:1}
+.pill{background:var(--card);border:1px solid var(--ln);border-radius:99px;padding:3px 12px;color:var(--mut);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:8px}
+button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:6px 11px;cursor:pointer}
+button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+input[type=color]{width:36px;height:32px;border:1px solid var(--ln);border-radius:8px;padding:2px;background:var(--bg)}
+input[type=range]{width:90px}
+label{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:13px}
+#wrap{border:1px solid var(--ln);border-radius:12px;overflow:hidden;background:#fff;line-height:0}
+#cv{width:100%;height:auto;aspect-ratio:16/9;touch-action:none;cursor:crosshair}
+#tl{display:flex;gap:8px;overflow-x:auto;padding:4px 2px}
+.th{flex:none;width:96px;height:54px;border:2px solid var(--ln);border-radius:6px;cursor:pointer;background:#fff}
+.th.on{border-color:var(--ac)}
+.sp{flex:1}
+#menu{position:fixed;inset:0;z-index:10;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px))}
+#menu[hidden]{display:none}
+.mc{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:22px;max-width:360px;width:100%;display:flex;flex-direction:column;gap:12px}
+.mc h2{margin:0;font-size:24px}.mc p{margin:0;color:var(--mut);font-size:13px}.mc button{padding:11px}
+.mc input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:8px 10px;min-width:0}
+.pl{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto}.pl button{display:flex;justify-content:space-between;gap:8px;text-align:left}.pl small{color:var(--mut)}
+</style></head>
+<body>
+<div id="menu" hidden><div class="mc">
+  <h2>Мультикадр</h2>
+  <p>Покадровая анимация, которую можно рисовать вместе.</p>
+  <button id="mnew" class="on">Создать комнату</button>
+  <div style="display:flex;gap:8px"><input id="mcode" type="text" inputmode="numeric" placeholder="Код комнаты" maxlength="120" autocapitalize="none" autocomplete="off" style="flex:1"><button id="mjoin">Войти</button></div>
+  <p id="merr"></p>
+  <button id="msolo">Рисовать одному</button>
+  <div id="mpw" hidden><p style="margin-bottom:6px">Сохранённые проекты</p><div class="pl" id="mlist"></div></div>
+</div></div>
+<header>
+  <h1>Мультикадр</h1>
+  <span class="pill" id="rc"></span><span class="pill" id="pc">один в комнате</span><button id="menub">Меню</button>
+  <button id="share">Позвать друзей</button>
+  <button id="save">Сохранить</button><button id="vid">Скачать MP4</button><button id="json">Скачать проект</button><button id="open">Открыть файл</button><input type="file" id="fl" accept=".json,application/json" hidden>
+</header>
+<div class="bar">
+  <button id="pen" class="on">Кисть</button><button id="er">Ластик</button>
+  <input type="color" id="col" value="#1d1d1b" aria-label="Цвет">
+  <label>Размер <input type="range" id="sz" min="2" max="40" value="6"></label>
+  <button id="undo">Отменить</button>
+  <button id="onion" class="on">Призрак</button>
+</div>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<div class="bar">
+  <button id="play">▶ Играть</button>
+  <label>Кадров/с <input type="range" id="fps" min="1" max="24" value="8"><b id="fv" style="color:var(--fg);min-width:2ch">8</b></label>
+  <span class="sp"></span>
+  <span class="pill" id="fi">1 / 1</span>
+  <button id="add">+ Кадр</button><button id="dup">Копия</button><button id="clr">Очистить</button><button id="del">Удалить</button>
+</div>
+<div id="tl"></div>
+<p class="pill" id="note" style="border-radius:10px">Рисуйте вместе: отправьте ссылку на эту страницу — штрихи и кадры друзей появятся у вас сразу.</p>
+<script>
+/* === APK: замена возможностей Claude (комнаты, база, скачивание) === */
+const SERVER_URL='ws://10.0.2.2:8080'; // адрес вашего сервера (см. README)
+(function(){
+const me=Math.random().toString(36).slice(2,10);
+function mkRoom(code,ready){const L={},PL=[],CL=[];let ws,peers=[],ok=false,closed=false,first=true;
+  const R={emit(t,d){if(ws&&ok)ws.send(JSON.stringify({t:'emit',topic:t,data:d}));return Promise.resolve()},
+    on(t,h){(L[t]=L[t]||[]).push(h);return()=>{L[t]=(L[t]||[]).filter(x=>x!==h)}},
+    peers:()=>peers.map(p=>({peer:p,isMe:p===me})),
+    onPeers(h){PL.push(h);return()=>{}},
+    onConnection(h){CL.push(h);setTimeout(()=>h(ok),0);return()=>{}},
+    connected:()=>ok,
+    async leave(){closed=true;if(ws)ws.close()}};
+  function conn(){ws=new WebSocket(SERVER_URL);
+    ws.onopen=()=>ws.send(JSON.stringify({t:'join',room:code,peer:me}));
+    ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(_){return}
+      if(m.t==='peers'){ok=true;peers=m.list;if(first){first=false;ready(R)}CL.forEach(h=>h(true));PL.forEach(h=>h({}))}
+      else if(m.t==='emit'){const isMe=m.peer===me;(L[m.topic]||[]).forEach(h=>h({topic:m.topic,data:m.data,peer:m.peer,isMe,sameTab:isMe,kind:'viewer',guest:false,by:null}))}};
+    ws.onclose=()=>{ok=false;CL.forEach(h=>h(false));if(!closed)setTimeout(conn,1500)};
+    ws.onerror=()=>{}}
+  conn()}
+const room={join:code=>new Promise((res,rej)=>{mkRoom(code,res);setTimeout(()=>rej(new Error('нет связи с сервером')),8000)})};
+const db={collection:p=>({get:async()=>{const docs=[],pre='db:'+p+'/';for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(pre)&&!k.slice(pre.length).includes('/')){try{const v=JSON.parse(localStorage.getItem(k));docs.push({id:k.slice(pre.length),exists:true,data:()=>v})}catch(_){}}}return{docs}}}),doc:p=>({get:async()=>{const v=localStorage.getItem('db:'+p);return{exists:v!==null,data:()=>v?JSON.parse(v):undefined}},
+  set:async d=>{localStorage.setItem('db:'+p,JSON.stringify(d))}})};
+const downloads={save:async({filename,data})=>{const blob=data instanceof Blob?data:new Blob([data]);const P=window.Capacitor&&window.Capacitor.Plugins;
+  if(P&&P.Filesystem&&P.Share){const b64=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(blob)});
+    const w=await P.Filesystem.writeFile({path:filename,data:b64,directory:'CACHE'});await P.Share.share({title:filename,url:w.uri});return{status:'delivered'}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click();return{status:'saved'}}};
+window.claude={use:async n=>({room,db,downloads})[n]||null};
+})();
+const W=960,H=540,$=s=>document.querySelector(s);
+const cv=$('#cv'),cx=cv.getContext('2d');cv.width=W;cv.height=H;
+const lay=document.createElement('canvas');lay.width=W;lay.height=H;const lx=lay.getContext('2d');
+let frames=[[]],cur=0,color='#1d1d1b',size=6,eraser=false,fps=8,playing=false,onion=true,mine=[],room=null,me=null,synced=false,syncing=false,live=null,timer=null,pf=0;
+const uid=()=>Math.random().toString(36).slice(2,9);
+const rl={};let sent=0,ft=null;
+function flush(){ft=null;if(!live||!room)return;const p=live.p.slice(sent);if(!p.length)return;send('s',{k:'p',f:cur,c:live.c,w:live.w,e:live.e,n:sent,p});sent=live.p.length}
+
+function stroke(c,s){c.globalCompositeOperation=s.e?'destination-out':'source-over';c.strokeStyle=c.fillStyle=s.c;c.lineWidth=s.w;c.lineCap=c.lineJoin='round';const p=s.p;c.beginPath();
+  if(p.length<4){c.arc(p[0],p[1],s.w/2,0,7);c.fill();return}
+  c.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.stroke()}
+function layer(i,extra){lx.clearRect(0,0,W,H);(frames[i]||[]).forEach(s=>stroke(lx,s));[].concat(extra||[]).forEach(s=>s&&stroke(lx,s));lx.globalCompositeOperation='source-over'}
+function paint(i,a,extra){layer(i,extra);cx.globalAlpha=a;cx.drawImage(lay,0,0);cx.globalAlpha=1}
+function draw(){cx.fillStyle='#fff';cx.fillRect(0,0,W,H);
+  if(playing){paint(pf,1);return}
+  if(onion&&cur>0)paint(cur-1,.25);paint(cur,1,[live,...Object.values(rl).filter(r=>r.f===cur)])}
+function ui(){const t=$('#tl');t.innerHTML='';
+  frames.forEach((_,i)=>{const b=document.createElement('canvas');b.width=96;b.height=54;b.className='th'+(i===cur?' on':'');
+    const c=b.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,96,54);layer(i);c.drawImage(lay,0,0,96,54);
+    b.onclick=()=>{cur=i;ui()};t.appendChild(b)});
+  $('#fi').textContent=(cur+1)+' / '+frames.length;draw()}
+
+function apply(o,remote){
+  if(o.t==='add'){frames.splice(o.i,0,[]);if(remote){if(o.i<=cur)cur++}else cur=o.i}
+  else if(o.t==='dup'){frames.splice(o.i+1,0,JSON.parse(JSON.stringify(frames[o.i]||[])));if(remote){if(o.i+1<=cur)cur++}else cur=o.i+1}
+  else if(o.t==='del'){if(frames.length>1){frames.splice(o.i,1);if(cur>o.i)cur--;if(cur>=frames.length)cur=frames.length-1}}
+  else if(o.t==='clr'){if(frames[o.i])frames[o.i]=[]}
+  else if(o.t==='undo'){if(frames[o.f])frames[o.f]=frames[o.f].filter(s=>s.id!==o.id)}}
+function act(o){synced=true;apply(o,false);send('o',o);ui()}
+function send(topic,data){if(room)room.emit(topic,data).catch(()=>{})}
+
+/* Рисование */
+function pt(e){const r=cv.getBoundingClientRect();return [Math.round((e.clientX-r.left)*W/r.width),Math.round((e.clientY-r.top)*H/r.height)]}
+cv.addEventListener('pointerdown',e=>{if(playing)return;cv.setPointerCapture(e.pointerId);live={c:color,w:size,e:eraser,p:pt(e)};sent=0;draw();flush()});
+cv.addEventListener('pointermove',e=>{if(!live)return;live.p.push(...pt(e));draw();if(!ft)ft=setTimeout(flush,60)});
+const end=()=>{if(!live)return;let s=live;live=null;
+  while(JSON.stringify(s).length>3600&&s.p.length>8)s.p=s.p.filter((_,i)=>(i>>1)%2===0);
+  s.id=uid();synced=true;frames[cur].push(s);mine.push({f:cur,id:s.id});send('s',{f:cur,s});ui()};
+cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+
+/* Панель */
+const mode=er=>{eraser=er;$('#pen').classList.toggle('on',!er);$('#er').classList.toggle('on',er)};
+$('#pen').onclick=()=>mode(false);$('#er').onclick=()=>mode(true);
+$('#col').oninput=e=>{color=e.target.value;mode(false)};$('#sz').oninput=e=>size=+e.target.value;
+$('#undo').onclick=()=>{const u=mine.pop();if(u)act({t:'undo',f:u.f,id:u.id})};
+$('#onion').onclick=e=>{onion=!onion;e.target.classList.toggle('on',onion);draw()};
+$('#add').onclick=()=>act({t:'add',i:cur+1});
+$('#dup').onclick=()=>act({t:'dup',i:cur});
+$('#clr').onclick=()=>act({t:'clr',i:cur});
+$('#del').onclick=()=>act({t:'del',i:cur});
+function tick(){clearInterval(timer);if(playing)timer=setInterval(()=>{pf=(pf+1)%frames.length;draw()},1000/fps)}
+$('#play').onclick=e=>{playing=!playing;pf=cur;e.target.textContent=playing?'■ Стоп':'▶ Играть';tick();draw()};
+$('#fps').oninput=e=>{fps=+e.target.value;$('#fv').textContent=fps;tick()};
+$('#share').onclick=async e=>{try{await navigator.clipboard.writeText(link());e.target.textContent='Код скопирован'}catch(_){$('#note').textContent='Сообщите другу код комнаты: '+link()}setTimeout(()=>e.target.textContent='Позвать друзей',2000)};
+
+/* Мультиплеер: комната = код в ссылке (#код) */
+let code=location.hash.slice(1).toLowerCase().replace(/[^a-z0-9-]/g,'');
+async function net(){try{
+  const r=await claude.use('room');if(!r){$('#pc').textContent='нет связи';say('Комната недоступна: нужно войти в аккаунт Claude, и у вас должен быть доступ к этой странице (меню «Поделиться»).');loadSaved();return}room=await r.join(code);
+  const peers=()=>{const n=room.peers().length;$('#pc').textContent=n>1?('в комнате: '+n):'один в комнате'};
+  room.onPeers(peers,e=>{$('#pc').textContent='нет связи';say('Мультиплеер недоступен: '+errm(e))});peers();
+  room.onConnection(c=>{if(!c)$('#pc').textContent='подключаюсь…';else peers()});
+  room.on('s',m=>{if(m.isMe)return;const d=m.data;if(!d)return;
+    if(d.k==='p'){if(!Array.isArray(d.p))return;let r=rl[m.peer];if(!r||d.n===0)r=rl[m.peer]={f:d.f,c:d.c,w:d.w,e:d.e,p:[]};
+      if(r.p.length<20000)r.p.push(...d.p);clearTimeout(r.to);r.to=setTimeout(()=>{delete rl[m.peer];draw()},3000);draw();return}
+    if(rl[m.peer]){clearTimeout(rl[m.peer].to);delete rl[m.peer]}
+    if(frames[d.f]){frames[d.f].push(d.s);ui()}});
+  room.on('o',m=>{if(!m.isMe){apply(m.data,true);ui()}});
+  room.on('hello',m=>{if(m.isMe){me=m.peer;return}
+    const ids=[...new Set([...room.peers().map(p=>p.peer),me])].filter(x=>x&&x!==m.peer).sort();
+    if(me&&ids[0]===me)sendSync()});
+  room.on('sync',m=>{if(m.isMe)return;const d=m.data;if(!d)return;
+    if(d.k==='i'){if(synced)return;synced=syncing=true;frames=Array.from({length:d.n},()=>[]);cur=0;ui()}
+    else if(d.k==='s'&&syncing&&frames[d.f]){frames[d.f].push(d.s);ui()}});
+  await room.emit('hello',{});setTimeout(loadSaved,1500);
+}catch(e){$('#pc').textContent='нет связи';say('Не удалось войти в комнату: '+errm(e));loadSaved()}}
+async function sendSync(){const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  await room.emit('sync',{k:'i',n:frames.length});
+  for(let f=0;f<frames.length;f++)for(const s of frames[f].slice()){await wait(30);await room.emit('sync',{k:'s',f,s}).catch(()=>{})}}
+const say=t=>{$('#note').textContent=t;let el=$('#toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:20;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 14px;font-size:14px';document.body.appendChild(el)}el.textContent=t;el.hidden=false;clearTimeout(el.t);el.t=setTimeout(()=>{el.hidden=true},7000)};
+const errm=e=>(e&&e.message)||'ошибка';
+function load(o){synced=true;syncing=false;frames=o.frames;fps=o.fps||8;$('#fps').value=fps;$('#fv').textContent=fps;cur=0;mine=[];tick();ui()}
+async function loadSaved(){if(synced)return;try{const db=await claude.use('db');if(!db)return;const base='projects/'+code,m=await db.doc(base).get();if(!m.exists||synced)return;
+  const n=m.data().n,fr=[];for(let i=0;i<n;i++){const d=await db.doc(base+'/frames/f'+i).get();fr.push(d.exists?JSON.parse(d.data().s):[])}
+  if(synced)return;load({frames:fr,fps:m.data().fps});say('Открыто сохранённое по этой ссылке.')}catch(_){}}
+$('#save').onclick=async()=>{try{const db=await claude.use('db');if(!db){say('Сохранение недоступно: нужно войти в аккаунт.');return}
+  const base='projects/'+code;await db.doc(base).set({n:frames.length,fps,t:Date.now(),solo:isSolo});
+  for(let i=0;i<frames.length;i++)await db.doc(base+'/frames/f'+i).set({s:JSON.stringify(frames[i])});
+  say('Сохранено. Откройте эту же ссылку позже — анимация загрузится сама.')}catch(e){say('Не удалось сохранить: '+errm(e))}};
+async function dl(name,data,extra){try{const d=await claude.use('downloads');if(!d){say('Скачивание здесь недоступно.');return}await d.save({filename:name,data});say('Файл отправлен на скачивание: '+name+(extra||''))}catch(e){say('Не удалось скачать: '+errm(e))}}
+$('#json').onclick=()=>dl('animation.json',JSON.stringify({v:1,fps,frames}));
+$('#vid').onclick=async()=>{if(!window.MediaRecorder){say('Этот браузер не умеет записывать видео.');return}
+  if(playing)$('#play').click();
+  const st=cv.captureStream(0),tr=st.getVideoTracks()[0],mt=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  const rec=new MediaRecorder(st,mt?{mimeType:mt}:undefined),ch=[];rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
+  const done=new Promise(r=>rec.onstop=r);say('Записываю видео…');playing=true;rec.start();
+  for(pf=0;pf<frames.length;pf++){draw();if(tr.requestFrame)tr.requestFrame();await new Promise(r=>setTimeout(r,1000/fps))}
+  rec.stop();await done;playing=false;pf=0;draw();const mp4=(mt||'').startsWith('video/mp4');dl(mp4?'animation.mp4':'animation.webm',new Blob(ch,{type:mp4?'video/mp4':'video/webm'}),mp4?'':' (ваш браузер не умеет писать MP4, поэтому это WebM)')};
+$('#open').onclick=()=>$('#fl').click();
+$('#fl').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!Array.isArray(o.frames))throw 0;load(o);say('Проект открыт из файла (только у вас).')}catch(_){say('Не удалось открыть файл.')}e.target.value=''};
+const link=()=>code;
+const norm=s=>s.toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,40);
+function leave(){if(room&&room.leave)room.leave().catch(()=>{});room=null;me=null;for(const k in rl){clearTimeout(rl[k].to);delete rl[k]}}
+let isSolo=false;
+function start(c,solo){leave();code=c;isSolo=!!solo;try{location.hash=c}catch(_){}
+  frames=[[]];cur=0;mine=[];synced=syncing=false;live=null;
+  $('#menu').hidden=true;$('#rc').textContent=solo?'Одиночный режим':'Комната '+c;$('#pc').textContent=solo?'без комнаты':'один в комнате';
+  ui();if(solo)loadSaved();else net()}
+$('#mnew').onclick=()=>start(String(100000+Math.floor(Math.random()*900000)));
+$('#mjoin').onclick=()=>{const v=$('#mcode').value,c=norm(v.includes('#')?v.split('#').pop():v);
+  if(c.length<3){$('#merr').textContent='Введите код из ссылки или от друга (минимум 3 символа).';return}
+  $('#merr').textContent='';start(c)};
+$('#mcode').onkeydown=e=>{if(e.key==='Enter')$('#mjoin').click()};
+$('#msolo').onclick=()=>start(String(100000000+Math.floor(Math.random()*900000000)),true);
+$('#menub').onclick=()=>{if(playing)$('#play').click();leave();try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}$('#merr').textContent='';showMenu()};
+async function listProjects(){const w=$('#mpw'),b=$('#mlist');try{const db=await claude.use('db');if(!db)return;
+  const q=await db.collection('projects').get();
+  const rows=q.docs.filter(d=>d.exists).map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.t||0)-(a.t||0));
+  b.innerHTML='';w.hidden=!rows.length;
+  rows.forEach(r=>{const x=document.createElement('button'),a=document.createElement('span'),c=document.createElement('small');
+    a.textContent=(r.solo?'Одиночный ':'Комната ')+r.id;c.textContent=(r.n||'?')+' кадр. '+(r.t?new Date(r.t).toLocaleDateString():'');
+    x.append(a,c);x.onclick=()=>start(r.id,!!r.solo);b.appendChild(x)})}catch(_){}}
+function showMenu(){$('#menu').hidden=false;listProjects()}
+ui();showMenu();if(code)$('#mcode').value=code;
+</script></body></html>
